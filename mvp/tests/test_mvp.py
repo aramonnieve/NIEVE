@@ -53,6 +53,7 @@ def valid_products() -> dict:
 
 
 def test_metno_parser_converts_wind_and_preserves_precipitation_units():
+    assert server.METNO_URL.endswith("/complete")
     rows = server.parse_metno(metno_payload(10))
     assert rows[0]["precipitation_mm"] == 1.5
     assert rows[0]["wind_speed_kmh"] == 18.0
