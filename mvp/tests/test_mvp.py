@@ -52,6 +52,18 @@ def valid_products() -> dict:
     }
 
 
+def test_forecast_cache_is_invalidated_when_provider_endpoint_changes():
+    cached = {
+        "source_url": "https://api.met.no/weatherapi/locationforecast/2.0/compact",
+        "requested_point": {
+            "latitude": server.AREAS["Formigal"]["latitude"],
+            "longitude": server.AREAS["Formigal"]["longitude"],
+            "altitude_m": 1800,
+        },
+    }
+    assert not server._forecast_cache_matches_request(cached, "Formigal")
+
+
 def test_metno_parser_converts_wind_and_preserves_precipitation_units():
     assert server.METNO_URL.endswith("/complete")
     rows = server.parse_metno(metno_payload(10))
