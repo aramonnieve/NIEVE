@@ -1021,8 +1021,8 @@ def test_free_mvp_refresh_workflow_restores_deploy_root_snapshot_paths():
 def test_free_mvp_refresh_workflow_uses_confirmed_human_metno_acceptance():
     workflow = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "nieve-free-mvp-refresh.yml"
     content = workflow.read_text(encoding="utf-8")
-    assert "METNO_TERMS_ACCEPTED" not in content
-    assert "Human acceptance of MET Norway terms was confirmed by the repository owner." in content
+    assert 'METNO_TERMS_ACCEPTED: "true"' in content
+    assert "Repository owner confirmed prior human acceptance of MET Norway Terms of Service." in content
     runbook = Path(__file__).resolve().parents[1] / "OPERATIONS_RUNBOOK.md"
     assert "repository owner has confirmed that this acceptance has already occurred" in runbook.read_text(encoding="utf-8")
 
