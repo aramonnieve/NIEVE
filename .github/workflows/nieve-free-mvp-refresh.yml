@@ -20,7 +20,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: nieve-free-mvp-refresh
+  group: nieve-free-mvp-refresh-v2
   cancel-in-progress: false
 
 jobs:
@@ -34,17 +34,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Spread provider traffic with stable repository-specific jitter
-        run: |
-          python - <<'PY'
-          import hashlib
-          import os
-          import time
-          repository = os.environ.get("GITHUB_REPOSITORY", "aramonnieve/NIEVE")
-          delay = int.from_bytes(hashlib.sha256(repository.encode("utf-8")).digest()[:2], "big") % 1200
-          print(f"Waiting {delay} seconds before provider requests; the offset stays constant across six-hour runs.")
-          time.sleep(delay)
-          PY
       - name: Restore persisted contracts and history from deployment branch
         run: |
           if git ls-remote --exit-code --heads origin deploy >/dev/null 2>&1; then
