@@ -1018,12 +1018,13 @@ def test_free_mvp_refresh_workflow_restores_deploy_root_snapshot_paths():
     assert "site/data/current" not in content
 
 
-def test_free_mvp_refresh_workflow_requires_human_metno_terms_acceptance():
+def test_free_mvp_refresh_workflow_uses_confirmed_human_metno_acceptance():
     workflow = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "nieve-free-mvp-refresh.yml"
     content = workflow.read_text(encoding="utf-8")
-    assert 'METNO_TERMS_ACCEPTED: ${{ vars.METNO_TERMS_ACCEPTED }}' in content
-    assert 'if [ "${METNO_TERMS_ACCEPTED:-}" != "true" ]; then' in content
-    assert "exit 1" in content
+    assert "METNO_TERMS_ACCEPTED" not in content
+    assert "Human acceptance of MET Norway terms was confirmed by the repository owner." in content
+    runbook = Path(__file__).resolve().parents[1] / "OPERATIONS_RUNBOOK.md"
+    assert "repository owner has confirmed that this acceptance has already occurred" in runbook.read_text(encoding="utf-8")
 
 
 def test_cached_model_freshness_uses_provider_timestamp_and_eight_hour_limit():
