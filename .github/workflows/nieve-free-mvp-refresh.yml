@@ -11,6 +11,7 @@ on:
       - "mvp/server.py"
       - "mvp/index.html"
       - "mvp/requirements.txt"
+      - "mvp/tests/**"
       - "scripts/refresh_free_mvp.py"
       - "scripts/build_free_mvp_site.py"
       - ".github/workflows/nieve-free-mvp-refresh.yml"
