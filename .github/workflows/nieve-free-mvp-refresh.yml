@@ -28,6 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
+      # Repository owner confirmed prior human acceptance of MET Norway Terms of Service.
+      METNO_TERMS_ACCEPTED: "true"
       SNAPSHOT_DIR: ${{ github.workspace }}/mvp/data/raw
       NIEVE_USER_AGENT: "NIEVE-MVP/1.0 (+https://github.com/aramonnieve/NIEVE/issues)"
     steps:
