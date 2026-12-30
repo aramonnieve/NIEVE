@@ -432,6 +432,8 @@ def metno_terms_accepted() -> bool:
 
 def _forecast_cache_matches_request(cached: dict[str, Any], area: str) -> bool:
     requested = cached.get("requested_point")
+    if cached.get("source_url") != METNO_URL:
+        return False
     if not isinstance(requested, dict):
         return False
     coords = AREAS[area]
