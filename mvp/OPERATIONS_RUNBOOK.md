@@ -8,13 +8,13 @@ Do not use the dashboard as the sole basis for opening/closing pistes, avalanche
 
 ## Before first publication
 
-1. An authorised human must read and accept the current MET Norway Terms of Service. NIEVE does not accept terms on behalf of an organisation.
-2. Only after that acceptance, an authorised repository administrator must set the repository Actions variable METNO_TERMS_ACCEPTED to the exact value true.
+1. An authorised human must read and accept the current MET Norway Terms of Service. The repository owner has confirmed that this acceptance has already occurred. NIEVE does not accept terms on behalf of an organisation.
+2. The refresh workflow relies on that recorded human confirmation; it does not attempt to infer or perform legal acceptance.
 3. GitHub Actions must be enabled for the public repository. The scheduled refresh is every six hours; the static browser re-queries the published bundle every five minutes while visible.
 4. A Render Static Site must be configured from the deploy branch using the settings in render.yaml. The service is static; no always-on application server, database, or paid infrastructure is required by this MVP.
 5. Run the validation and browser E2E workflows successfully before treating the release as accepted.
 
-If the terms variable is missing or not exactly true, refresh fails closed. Do not remove the gate or reuse provider data before human acceptance.
+The workflow does not accept terms on behalf of a human. It runs only on the repository owner's explicit confirmation that the terms have already been read and accepted.
 
 ## Data cadence and freshness
 
