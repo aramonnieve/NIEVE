@@ -109,4 +109,31 @@ jobs:
           done
           echo "production_metno_feeds=verified"
           echo "keepalive=successful"
+      - name: Verify published static decision-support dashboard and all data contracts
+        env:
+          SITE_URL: https://nieve-free-mvp.onrender.com
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 2 --retry-delay 5 --max-time 60 \
+            "${SITE_URL}/" --output /tmp/nieve-static-index.html
+          grep -q "NIEVE" /tmp/nieve-static-index.html
+          mkdir -p /tmp/nieve-static-contracts
+          for contract in conditions forecast map history alerts comparison planner reliability; do
+            curl --fail --silent --show-error --retry 2 --retry-delay 5 --max-time 60 \
+              "${SITE_URL}/data/current/${contract}.json" \
+              --output "/tmp/nieve-static-contracts/${contract}.json"
+          done
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          names = ("conditions", "forecast", "map", "history", "alerts", "comparison", "planner", "reliability")
+          payloads = {name: json.loads((Path("/tmp/nieve-static-contracts") / f"{name}.json").read_text(encoding="utf-8")) for name in names}
+          assert all(item.get("schema_version") == "1.0" for item in payloads.values())
+          generations = {item.get("generated_at") for item in payloads.values()}
+          assert len(generations) == 1 and None not in generations, generations
+          for name, item in payloads.items():
+              assert item.get("status") in {"AVAILABLE", "PARTIAL", "UNAVAILABLE"}, (name, item.get("status"))
+              print(f"{name}={item['status']}")
+          print(f"static_dashboard=verified generation={next(iter(generations))}")
+          PY
 
