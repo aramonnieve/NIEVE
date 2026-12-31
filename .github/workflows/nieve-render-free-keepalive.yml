@@ -49,7 +49,7 @@ jobs:
           print("ingestion_scheduler=enabled")
           print(f"metno_refresh_interval_seconds={metno_interval}")
           PY
-      - name: Verify production dashboard and official avalanche bulletin endpoint
+      - name: Probe production dashboard and report official Aragón avalanche feed availability
         env:
           API_BASE_URL: https://nieve-api.onrender.com
         run: |
@@ -109,7 +109,7 @@ jobs:
           done
           echo "production_metno_feeds=verified"
           echo "keepalive=successful"
-      - name: Verify published static decision-support dashboard and all data contracts
+      - name: Verify published static dashboard contracts and source freshness
         env:
           SITE_URL: https://nieve-free-mvp.onrender.com
         run: |
@@ -125,7 +125,9 @@ jobs:
           done
           python - <<'PY'
           import json
+          from datetime import datetime, timezone
           from pathlib import Path
+
           names = ("conditions", "forecast", "map", "history", "alerts", "comparison", "planner", "reliability")
           payloads = {name: json.loads((Path("/tmp/nieve-static-contracts") / f"{name}.json").read_text(encoding="utf-8")) for name in names}
           assert all(item.get("schema_version") == "1.0" for item in payloads.values())
@@ -134,6 +136,25 @@ jobs:
           for name, item in payloads.items():
               assert item.get("status") in {"AVAILABLE", "PARTIAL", "UNAVAILABLE"}, (name, item.get("status"))
               print(f"{name}={item['status']}")
+
+          reliability = payloads["reliability"]
+          source_rows = reliability.get("source_status", [])
+          now = datetime.now(timezone.utc)
+          for area in ("Formigal", "Panticosa"):
+              source_id = f"met_norway_{area.lower()}"
+              record = next((item for item in source_rows if isinstance(item, dict) and item.get("id") == source_id), None)
+              if not isinstance(record, dict):
+                  raise SystemExit(f"static_source_missing:{source_id}")
+              raw_stamp = record.get("last_ok")
+              if not isinstance(raw_stamp, str):
+                  raise SystemExit(f"static_source_timestamp_missing:{source_id}")
+              stamp = datetime.fromisoformat(raw_stamp.replace("Z", "+00:00"))
+              if stamp.tzinfo is None or stamp.utcoffset() is None:
+                  raise SystemExit(f"static_source_timestamp_not_utc:{source_id}")
+              age_seconds = (now - stamp.astimezone(timezone.utc)).total_seconds()
+              if age_seconds < 0 or age_seconds >= 8 * 60 * 60:
+                  raise SystemExit(f"static_source_stale:{source_id}:age_seconds={int(age_seconds)}")
+              print(f"{source_id}=fresh age_seconds={int(age_seconds)}")
+
           print(f"static_dashboard=verified generation={next(iter(generations))}")
           PY
-
