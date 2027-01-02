@@ -794,7 +794,7 @@ def test_metno_cycle_persists_structured_forecasts_for_both_resorts(monkeypatch)
         calls.append(resort)
         records[f"metno_locationforecast_{resort}"] = {
             "payload": payload,
-            "extra": {"retrieved_at_utc": "2027-01-02T07:05:00Z"},
+            "extra": {"retrieved_at_utc": "2027-01-02T07:05:00Z", "payload_sha256": "c" * 64},
             "source_url": f"https://api.met.no/locationforecast/{resort}",
         }
         return {"status": "ONLINE", "resort": resort}
@@ -837,7 +837,7 @@ def test_metno_cycle_backfills_cached_payload_without_repeating_provider_request
         f"metno_locationforecast_{resort}": {
             "fetched_at": "2027-01-02T09:00:00+00:00",
             "source_url": f"https://api.met.no/locationforecast/{resort}",
-            "extra": {"retrieved_at_utc": "2027-01-02T09:00:00+00:00"},
+            "extra": {"retrieved_at_utc": "2027-01-02T09:00:00+00:00", "payload_sha256": "d" * 64},
             "payload": payload,
         }
         for resort in ("formigal", "panticosa")
