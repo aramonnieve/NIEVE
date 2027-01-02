@@ -545,6 +545,11 @@ def test_metno_forecast_bundle_preserves_provider_native_values_and_intervals():
         ("precipitation_amount_1h", 1.0, 0.8),
         ("precipitation_amount_6h", 6.0, 2.4),
     }
+    assert {(v["interval_start_at_utc"], v["interval_end_at_utc"]) for v in precip} == {
+        ("2027-01-02T07:00:00+00:00", "2027-01-02T08:00:00+00:00"),
+        ("2027-01-02T07:00:00+00:00", "2027-01-02T13:00:00+00:00"),
+    }
+    assert all(v["level_type"] == "provider_native" for v in bundle["values"])
     assert all(v["spatial_support"] == "provider_model_grid_point_at_resort_coordinate" for v in bundle["values"])
     assert not any(v["parameter"] == "snowfall" for v in bundle["values"])
 

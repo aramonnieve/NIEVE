@@ -145,7 +145,7 @@ def build_metno_forecast_bundle(
                 "interval_end_at_utc": valid_at.isoformat(),
                 "interval_hours": 0.0,
                 "spatial_support": "provider_model_grid_point_at_resort_coordinate",
-                "level_type": "surface",
+                "level_type": "provider_native",
             })
         for period in (1, 6, 12):
             period_data = data.get(f"next_{period}_hours")
@@ -155,19 +155,19 @@ def build_metno_forecast_bundle(
             amount = finite_number(period_details.get("precipitation_amount"))
             if amount is None:
                 continue
-            start_at = valid_at - timedelta(hours=period)
+            end_at = valid_at + timedelta(hours=period)
             parameter = f"precipitation_amount_{period}h"
             values.append({
                 "source_record_id": f"{valid_at.isoformat()}:{parameter}",
-                "valid_at_utc": valid_at.isoformat(),
+                "valid_at_utc": end_at.isoformat(),
                 "parameter": parameter,
                 "value": amount,
                 "units": "mm",
-                "interval_start_at_utc": start_at.isoformat(),
-                "interval_end_at_utc": valid_at.isoformat(),
+                "interval_start_at_utc": valid_at.isoformat(),
+                "interval_end_at_utc": end_at.isoformat(),
                 "interval_hours": float(period),
                 "spatial_support": "provider_model_grid_point_at_resort_coordinate",
-                "level_type": "surface",
+                "level_type": "provider_native",
             })
     if not values:
         raise ValueError("metno_forecast_has_no_numeric_values")
