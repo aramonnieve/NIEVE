@@ -1,5 +1,7 @@
 # Estado del producto — NIEVE
 
+> **Nota de alcance (02-01-2027):** este estado describe el backend heredado `backend/` y su release 0.6.1; no describe el MVP estático independiente de `mvp/`. El MVP activo contempla Formigal y Panticosa, usa MET Norway, OpenStreetMap/Overpass y OpenTopoData, y se publica desde la rama `deploy`. Su estado vigente, fuentes, cobertura y límites están documentados en [mvp/README.md](mvp/README.md) y [mvp/OPERATIONS_RUNBOOK.md](mvp/OPERATIONS_RUNBOOK.md). Las afirmaciones de este documento sobre Formigal como único ámbito y la exclusión de Panticosa se refieren exclusivamente al backend heredado.
+
 **Release candidate:** MVP de evaluación en modo sombra.  
 **Versión de software base:** 0.6.1.  
 **Ámbito comercial de esta entrega:** Formigal.

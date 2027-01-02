@@ -22,7 +22,7 @@ async function fetchWithTimeout(input, options = {}) {
     throw error;
   }
 }
-const state = { pilotCommercialMode: false, rows: [], filteredRows: [], savedSector: null, selected: null, alerts: [], alertFilter: "all", alertSummary: null, officialAlertsPayload: null, officialAlertsBusy: false, officialAlertTimer: null, avalanchePayload: null, avalancheBusy: false, avalancheTimer: null, busy: false, currentPayload: null, selectedHorizon: "24h", pollTimer: null, playTimer: null, persistenceReady: null, persistenceState: "checking", persistenceDetail: null, schematicPredictions: {}, geoMap: null, geoLayer: null, geoFeatures: null, geoSourceError: null, trackLayer: null, sentinelFootprintLayer: null, satelliteCatalogueLayer: null, satelliteCataloguePayload: null, erhinWmsLayers: [], erhinWmsStatus: null, icearagonCurrentWmsLayer: null, icearagonHistoricalWmsLayers: [], icearagonWmsStatus: null, leafletLoading: false };
+const state = { pilotCommercialMode: false, rows: [], filteredRows: [], savedSector: null, selected: null, alerts: [], alertFilter: "all", alertSummary: null, officialAlertsPayload: null, officialAlertsBusy: false, officialAlertTimer: null, avalanchePayload: null, avalancheBusy: false, avalancheTimer: null, busy: false, loadPending: false, currentPayload: null, selectedHorizon: "24h", pollTimer: null, playTimer: null, persistenceReady: null, persistenceState: "checking", persistenceDetail: null, schematicPredictions: {}, geoMap: null, geoLayer: null, geoFeatures: null, geoSourceError: null, trackLayer: null, sentinelFootprintLayer: null, satelliteCatalogueLayer: null, satelliteCataloguePayload: null, erhinWmsLayers: [], erhinWmsStatus: null, icearagonCurrentWmsLayer: null, icearagonHistoricalWmsLayers: [], icearagonWmsStatus: null, leafletLoading: false };
 const horizonLabels = { "24h":"24 horas", "48h":"48 horas", "72h":"72 horas", "7d":"7 días", "14d":"14 días" };
 
 function difficultyPresentation(value) {
@@ -1456,18 +1456,21 @@ async function selectPiste(id, cycleId = newCycleId()) {
   }
 }
 async function load() {
-  if (state.busy) return;
-  await refreshPersistenceStatus();
+  if (state.busy) {
+    state.loadPending = true;
+    return;
+  }
   state.busy = true;
   $("#refresh").disabled = true;
   const resort = $("#resort").value, mode = $("#source").value;
   const mapTitle = $("#map-title");
   if (mapTitle) mapTitle.textContent = "Sectores de " + (resort === "panticosa" ? "Panticosa" : "Formigal");
   const cycleId = newCycleId();
-  await loadSnapshotStatus(resort);
-  setConnection(false, "Conectando…", state.pilotCommercialMode ? "Modo comercial · sin forecast horario" : (mode === "demo" ? "Modo sintético" : (mode === "public" ? "Open-Meteo público" : "Open-Meteo comercial")));
 
   try {
+    await refreshPersistenceStatus();
+    await loadSnapshotStatus(resort);
+    setConnection(false, "Conectando…", state.pilotCommercialMode ? "Modo comercial · sin forecast horario" : (mode === "demo" ? "Modo sintético" : (mode === "public" ? "Open-Meteo público" : "Open-Meteo comercial")));
     // Catalog transport failures are isolated from prediction/alert failures.
     let catalog;
     try {
@@ -1542,10 +1545,19 @@ async function load() {
       if (publicOption) publicOption.disabled = true;
       if (commercialOption) commercialOption.disabled = true;
     }
+    if (state.loadPending) {
+      state.loadPending = false;
+      void load();
+    }
   }
 }
 $("#refresh").addEventListener("click", load);
-$("#resort").addEventListener("change", () => { state.selected = null; load(); });
+$("#resort").addEventListener("change", () => {
+  state.selected = null;
+  const mapTitle = $("#map-title");
+  if (mapTitle) mapTitle.textContent = "Sectores de " + ($("#resort").value === "panticosa" ? "Panticosa" : "Formigal");
+  load();
+});
 $("#source").addEventListener("change", load);
 $("#sector").addEventListener("change", renderList);
 $("#filter").addEventListener("input", renderList);

@@ -10,7 +10,7 @@ Do not use the dashboard as the sole basis for opening/closing pistes, avalanche
 
 1. An authorised human must read and accept the current MET Norway Terms of Service. The repository owner has confirmed that this acceptance has already occurred. NIEVE does not accept terms on behalf of an organisation.
 2. The refresh workflow relies on that recorded human confirmation; it does not attempt to infer or perform legal acceptance.
-3. GitHub Actions must be enabled for the public repository. The scheduled refresh is every six hours; the static browser re-queries the published bundle every five minutes while visible.
+3. GitHub Actions must be enabled for the public repository. The scheduled workflow rechecks freshness hourly; provider requests remain protected by the six-hour cooldown and HTTP Expires. The static browser re-queries the published bundle every five minutes while visible.
 4. A Render Static Site must be configured from the deploy branch using the settings in render.yaml. The service is static; no always-on application server, database, or paid infrastructure is required by this MVP.
 5. Run the validation and browser E2E workflows successfully before treating the release as accepted.
 

@@ -38,6 +38,7 @@ NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 OSM_MAP_URL = "https://api.openstreetmap.org/api/0.6/map"
 OSM_MAP_BBOXES = {"Formigal": "-0.420,42.740,-0.330,42.800", "Panticosa": "-0.295,42.690,-0.255,42.720"}
+OVERPASS_BBOXES = {"Formigal": "42.72,-0.45,42.81,-0.33", "Panticosa": "42.66,-0.33,42.75,-0.22"}
 CONTRACTS = ("conditions", "forecast", "map", "history", "alerts", "comparison", "planner", "reliability")
 AREAS = {
     "Formigal": {"latitude": 42.7771, "longitude": -0.3593, "elevation_m": 1800, "elevation_source": "operator_supplied_forecast_point", "coordinate_source": "user_supplied"},
@@ -627,13 +628,19 @@ def parse_osm_map_xml(content: bytes, area: str) -> list[dict[str, Any]]:
     return features
 
 
-async def fetch_osm_map_fallback(client: httpx.AsyncClient, overpass_error: str) -> tuple[dict[str, Any], str | None]:
+async def fetch_osm_map_fallback(
+    client: httpx.AsyncClient,
+    overpass_error: str,
+    areas: list[str] | None = None,
+) -> tuple[dict[str, Any], str | None]:
     features: list[dict[str, Any]] = []
     area_counts: dict[str, int] = {}
     errors: dict[str, str] = {}
-    for index, (area, bbox) in enumerate(OSM_MAP_BBOXES.items()):
+    selected_areas = [area for area in (areas or list(OSM_MAP_BBOXES)) if area in OSM_MAP_BBOXES]
+    for index, area in enumerate(selected_areas):
         if index:
             await asyncio.sleep(1.0)
+        bbox = OSM_MAP_BBOXES[area]
         try:
             response = await client.get(
                 OSM_MAP_URL,
@@ -648,23 +655,26 @@ async def fetch_osm_map_fallback(client: httpx.AsyncClient, overpass_error: str)
             errors[area] = f"{type(exc).__name__}: {exc}"
             area_counts[area] = 0
     covered = [area for area, count in area_counts.items() if count > 0]
-    reason = None
-    status = "AVAILABLE" if len(covered) == len(AREAS) else "PARTIAL"
-    if not features:
-        reason = "Overpass unavailable and bounded OpenStreetMap API fallback returned no piste/aerialway geometries."
-        if errors:
-            reason += " " + json.dumps(errors, ensure_ascii=False)
-    elif status == "PARTIAL":
+    if len(covered) == len(selected_areas) and selected_areas:
+        status = "AVAILABLE"
+        reason = None
+    elif covered:
+        status = "PARTIAL"
         reason = "OpenStreetMap API fallback returned geometries for " + ", ".join(covered) + " only."
+    else:
+        status = "UNAVAILABLE"
+        reason = "Overpass unavailable and bounded OpenStreetMap API fallback returned no piste/aerialway geometries."
+    if errors:
+        reason = (reason + " " if reason else "") + json.dumps(errors, ensure_ascii=False)
     result = {
         "status": status,
         "source": "OpenStreetMap API map fallback",
         "source_url": OSM_MAP_URL,
         "retrieved_at": now_utc(),
-        "features": features[:250],
+        "features": features,
         "feature_count": len(features),
         "feature_counts_by_area": area_counts,
-        "fallback_source": "OPENSTREETMAP_MAP_API",
+        "fallback_source": "OPENSTREETMAP_MAP_API" if features else None,
         "fallback_reason": overpass_error,
         "overpass_state": "PARTIAL",
         "overpass_reason": overpass_error,
@@ -673,55 +683,113 @@ async def fetch_osm_map_fallback(client: httpx.AsyncClient, overpass_error: str)
     return result, reason
 
 
-async def fetch_overpass(client: httpx.AsyncClient) -> tuple[dict[str, Any], str | None]:
-    query = """
-    [out:json][timeout:12];
-    (
-      way["piste:type"](42.72,-0.45,42.81,-0.33);
-      way["aerialway"](42.72,-0.45,42.81,-0.33);
-      way["piste:type"](42.66,-0.33,42.75,-0.22);
-      way["aerialway"](42.66,-0.33,42.75,-0.22);
-    );
-    out geom;
-    """
-    overpass_error = None
-    try:
-        response = await client.post(OVERPASS_URL, data={"data": query}, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-        response.raise_for_status()
-        payload = response.json()
-        features = []
-        for element in payload.get("elements", [])[:250]:
-            geometry = element.get("geometry")
-            if not isinstance(geometry, list) or len(geometry) < 2:
-                continue
-            coords = [[finite(point.get("lon")), finite(point.get("lat"))] for point in geometry]
-            if any(lon is None or lat is None for lon, lat in coords):
-                continue
-            tags = element.get("tags", {})
-            features.append({
-                "type": "Feature",
-                "id": f"osm-{element.get('type')}-{element.get('id')}",
-                "geometry": {"type": "LineString", "coordinates": coords},
-                "properties": {"name": tags.get("name"), "piste_type": tags.get("piste:type"), "aerialway": tags.get("aerialway"), "source": "OpenStreetMap Overpass API"},
-            })
-        if features:
-            return {
-                "status": "AVAILABLE",
+def parse_overpass_json(payload: dict[str, Any], area: str) -> list[dict[str, Any]]:
+    elements = payload.get("elements")
+    if not isinstance(elements, list):
+        raise ValueError("Overpass response does not contain an elements array")
+    features = []
+    for element in elements:
+        if not isinstance(element, dict) or element.get("type") != "way":
+            continue
+        geometry = element.get("geometry")
+        if not isinstance(geometry, list) or len(geometry) < 2:
+            continue
+        coords = [[finite(point.get("lon")), finite(point.get("lat"))] for point in geometry if isinstance(point, dict)]
+        if len(coords) < 2 or any(lon is None or lat is None for lon, lat in coords):
+            continue
+        tags = element.get("tags", {})
+        if not isinstance(tags, dict) or ("piste:type" not in tags and "aerialway" not in tags):
+            continue
+        features.append({
+            "type": "Feature",
+            "id": f"osm-{element.get('type')}-{element.get('id')}",
+            "geometry": {"type": "LineString", "coordinates": coords},
+            "properties": {
+                "name": tags.get("name"),
+                "piste_type": tags.get("piste:type"),
+                "aerialway": tags.get("aerialway"),
+                "resort": area,
                 "source": "OpenStreetMap Overpass API",
-                "source_url": OVERPASS_URL,
-                "retrieved_at": now_utc(),
-                "features": features,
-                "feature_count": len(features),
-                "overpass_state": "LIVE",
-                "overpass_reason": None,
-                "fallback_source": None,
-                "reason": None,
-            }, None
-        overpass_error = "Overpass returned zero piste/aerialway geometries."
-    except Exception as exc:
-        overpass_error = f"{type(exc).__name__}: {exc}"
-    return await fetch_osm_map_fallback(client, overpass_error)
+            },
+        })
+    return features
 
+
+async def fetch_overpass(client: httpx.AsyncClient) -> tuple[dict[str, Any], str | None]:
+    features: list[dict[str, Any]] = []
+    area_counts: dict[str, int] = {}
+    area_errors: dict[str, str] = {}
+    for index, (area, bbox) in enumerate(OVERPASS_BBOXES.items()):
+        if index:
+            await asyncio.sleep(1.0)
+        query = f"""
+        [out:json][timeout:12];
+        (
+          way["piste:type"]({bbox});
+          way["aerialway"]({bbox});
+        );
+        out geom;
+        """
+        try:
+            response = await client.post(
+                OVERPASS_URL,
+                data={"data": query},
+                headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+            )
+            response.raise_for_status()
+            area_features = parse_overpass_json(response.json(), area)
+            area_counts[area] = len(area_features)
+            features.extend(area_features)
+            if not area_features:
+                area_errors[area] = "Overpass returned zero piste/aerialway geometries."
+        except Exception as exc:
+            area_counts[area] = 0
+            area_errors[area] = f"{type(exc).__name__}: {exc}"
+
+    overpass_covered = [area for area, count in area_counts.items() if count > 0]
+    missing_areas = [area for area in OVERPASS_BBOXES if area_counts.get(area, 0) == 0]
+    fallback_result = None
+    if missing_areas:
+        fallback_result, _ = await fetch_osm_map_fallback(
+            client,
+            json.dumps(area_errors, ensure_ascii=False),
+            areas=missing_areas,
+        )
+        features.extend(fallback_result.get("features", []))
+        fallback_counts = fallback_result.get("feature_counts_by_area", {})
+        if isinstance(fallback_counts, dict):
+            area_counts.update(fallback_counts)
+
+    covered = [area for area, count in area_counts.items() if count > 0]
+    if len(covered) == len(OVERPASS_BBOXES):
+        status = "AVAILABLE"
+        reason = None
+    elif covered:
+        status = "PARTIAL"
+        reason = "Piste/aerialway geometry is available for " + ", ".join(covered) + " only."
+    else:
+        status = "UNAVAILABLE"
+        reason = "No piste/aerialway geometry was returned for Formigal or Panticosa."
+    if reason and area_errors:
+        reason += " " + json.dumps(area_errors, ensure_ascii=False)
+
+    fallback_used = bool(fallback_result and fallback_result.get("feature_count", 0) > 0)
+    overpass_state = "LIVE" if not area_errors else ("PARTIAL" if overpass_covered else "ERROR")
+    result = {
+        "status": status,
+        "source": "OpenStreetMap Overpass API with bounded map fallback" if fallback_used else "OpenStreetMap Overpass API",
+        "source_url": OVERPASS_URL,
+        "retrieved_at": now_utc(),
+        "features": features,
+        "feature_count": len(features),
+        "feature_counts_by_area": area_counts,
+        "overpass_state": overpass_state,
+        "overpass_reason": json.dumps(area_errors, ensure_ascii=False) if area_errors else None,
+        "fallback_source": "OPENSTREETMAP_MAP_API" if fallback_used else None,
+        "fallback_reason": json.dumps(area_errors, ensure_ascii=False) if missing_areas else None,
+        "reason": reason,
+    }
+    return result, reason
 
 def daily_summary(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -1104,6 +1172,26 @@ def _cached_source_is_fresh(
         return False
 
 
+def _cached_map_has_resort_attribution(record: Any) -> bool:
+    if not isinstance(record, dict):
+        return False
+    counts = record.get("feature_counts_by_area")
+    if not isinstance(counts, dict) or any(
+        area not in counts or not isinstance(counts[area], int) or counts[area] < 0
+        for area in AREAS
+    ):
+        return False
+    features = record.get("features")
+    if not isinstance(features, list):
+        return False
+    return all(
+        isinstance(feature, dict)
+        and isinstance(feature.get("properties"), dict)
+        and feature["properties"].get("resort") in AREAS
+        for feature in features
+    )
+
+
 def validate_contracts(products: dict[str, dict[str, Any]]) -> None:
     if tuple(products) != CONTRACTS:
         raise ValueError("contract_names_mismatch")
@@ -1255,7 +1343,10 @@ async def refresh_all() -> dict[str, Any]:
                 return await fetch_elevations(client)
 
             async def map_source():
-                if _cached_source_is_fresh(cached_map, 1440, partial_max_age_minutes=360):
+                if (
+                    _cached_source_is_fresh(cached_map, 1440, partial_max_age_minutes=360)
+                    and _cached_map_has_resort_attribution(cached_map)
+                ):
                     return cached_map, None
                 return await fetch_overpass(client)
 
