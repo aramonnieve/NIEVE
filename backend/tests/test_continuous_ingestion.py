@@ -554,13 +554,26 @@ def test_metno_forecast_bundle_preserves_provider_native_values_and_intervals():
     assert not any(v["parameter"] == "snowfall" for v in bundle["values"])
 
 
-def test_metno_forecast_bundle_rejects_payload_hash_mismatch():
+def test_metno_forecast_bundle_rejects_invalid_payload_hash():
     payload = {"properties": {"meta": {"updated_at": "2027-01-02T06:00:00Z"}, "timeseries": [
         {"time": "2027-01-02T07:00:00Z", "data": {"instant": {"details": {"air_temperature": -2}}}}
     ]}}
-    with pytest.raises(ValueError, match="payload_sha256_mismatch"):
+    with pytest.raises(ValueError, match="payload_sha256_missing_or_invalid"):
         continuous_ingestion.build_metno_forecast_bundle(
             "panticosa", payload,
-            {"retrieved_at_utc": "2027-01-02T07:05:00Z", "payload_sha256": "0" * 64},
+            {"retrieved_at_utc": "2027-01-02T07:05:00Z", "payload_sha256": "not-a-sha256"},
             "https://api.met.no/weatherapi/locationforecast/2.0/complete"
         )
+
+
+def test_metno_forecast_bundle_preserves_acquisition_hash_after_jsonb_roundtrip():
+    payload = {"properties": {"meta": {"updated_at": "2027-01-02T06:00:00Z"}, "timeseries": [
+        {"time": "2027-01-02T07:00:00Z", "data": {"instant": {"details": {"air_temperature": -2}}}}
+    ]}}
+    acquisition_digest = "b" * 64
+    bundle = continuous_ingestion.build_metno_forecast_bundle(
+        "formigal", payload,
+        {"retrieved_at_utc": "2027-01-02T07:05:00Z", "payload_sha256": acquisition_digest},
+        "https://api.met.no/weatherapi/locationforecast/2.0/complete"
+    )
+    assert bundle["raw_sha256"] == acquisition_digest

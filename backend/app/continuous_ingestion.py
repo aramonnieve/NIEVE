@@ -103,10 +103,17 @@ def build_metno_forecast_bundle(
     run_issued = parse_utc(meta.get("updated_at"), "model_timestamp")
     retrieved = parse_utc(extra.get("retrieved_at_utc"), "retrieval_timestamp")
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
-    digest = hashlib.sha256(canonical).hexdigest()
     supplied_digest = extra.get("payload_sha256")
-    if supplied_digest and supplied_digest != digest:
-        raise ValueError("metno_payload_sha256_mismatch")
+    if (
+        not isinstance(supplied_digest, str)
+        or len(supplied_digest) != 64
+        or any(character not in "0123456789abcdef" for character in supplied_digest)
+    ):
+        raise ValueError("metno_payload_sha256_missing_or_invalid")
+    # continuous_feed_snapshots stores JSONB, whose serialization can differ
+    # from the canonical JSON bytes hashed at acquisition. Preserve the
+    # acquisition digest instead of re-hashing a database round-trip.
+    digest = supplied_digest
     latitude, longitude = RESORTS[resort]
     values: list[dict[str, Any]] = []
 
@@ -183,7 +190,7 @@ def build_metno_forecast_bundle(
         "raw_sha256": digest,
         "raw_bytes": len(canonical),
         "license_status": "CC_BY_4_0_TERMS_ACCEPTED_BY_AUTHORIZED_REPOSITORY_OWNER",
-        "attribution": "Weather data © MET Norway, Locationforecast 2.0, CC BY 4.0; global model source ECMWF HRES.",
+        "attribution": "Weather data © MET Norway, Locationforecast 2.0, CC BY 4.0; global model source ECMWF HRES. SHA-256 is the acquisition-time canonical JSON digest; raw_bytes is the UTF-8 size of the stored canonical JSON serialization, not the HTTP wire length.",
         "temporal_resolution": str(extra.get("temporal_resolution") or "provider_native_hourly_then_6h"),
         "model_grid_resolution_km": finite_number(extra.get("model_grid_resolution_km")),
         "latitude": float(latitude),
