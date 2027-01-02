@@ -69,6 +69,7 @@ def test_readiness_states_are_explicit_and_read_only(monkeypatch, installed, ava
             "resort", "piste", "forecast_run", "piste_prediction", "normalized_observation",
             "weather_snapshot", "weather_snapshot_hourly", "weather_snapshot_capture",
             "forecast_run_provenance", "nwp_forecast_run", "nwp_forecast_value",
+            "provider_forecast_run", "provider_forecast_value",
         })
 
 

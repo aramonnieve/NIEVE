@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import json
+import pytest
 from datetime import datetime, timedelta, timezone
 
 from app import continuous_ingestion, weather

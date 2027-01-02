@@ -774,16 +774,13 @@ async def run_metno_cycle() -> dict:
                     result["persistence"] = persistence
                     result["persistence_status"] = persistence.get("status")
                     if not persistence.get("persisted"):
-                        result["status"] = "DEGRADED"
                         logger.error("metno_forecast_structured_persistence_failed resort=%s status=%s",
                                      resort, persistence.get("status"))
                 else:
                     result["persistence_status"] = "NO_DURABLE_PAYLOAD"
-                    result["status"] = "DEGRADED"
             except Exception as exc:
                 result["persistence_status"] = "PERSISTENCE_ERROR"
                 result["persistence_error_type"] = type(exc).__name__
-                result["status"] = "DEGRADED"
                 logger.exception("metno_forecast_structured_persistence_failed resort=%s", resort)
         return {"resort": resort, **result}
 

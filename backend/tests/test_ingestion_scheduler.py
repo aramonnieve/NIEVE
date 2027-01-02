@@ -775,3 +775,48 @@ def test_noaa_gfs_persistence_error_detail_is_preserved_in_source_status(monkeyp
     assert result["status"] == "UNAVAILABLE"
     assert "immutable_metadata_mismatch" in captured[0][2]["extra"]["detail"]
     scheduler._state.pop("noaa_gfs_stratosphere_10hpa", None)
+
+
+def test_metno_cycle_persists_structured_forecasts_for_both_resorts(monkeypatch):
+    payload = {
+        "properties": {
+            "meta": {"updated_at": "2027-01-02T06:00:00Z"},
+            "timeseries": [{
+                "time": "2027-01-02T07:00:00Z",
+                "data": {"instant": {"details": {"air_temperature": -2.0, "wind_speed": 4.0}}},
+            }],
+        }
+    }
+    records = {}
+    calls, persisted = [], []
+
+    async def fake_metno(resort):
+        calls.append(resort)
+        records[f"metno_locationforecast_{resort}"] = {
+            "payload": payload,
+            "extra": {"retrieved_at_utc": "2027-01-02T07:05:00Z"},
+            "source_url": f"https://api.met.no/locationforecast/{resort}",
+        }
+        return {"status": "ONLINE", "resort": resort}
+
+    def fake_get(source, **kwargs):
+        return records.get(source)
+
+    def fake_claim(source, **kwargs):
+        return True
+
+    async def fake_persist(bundle):
+        persisted.append(bundle)
+        return {"persisted": True, "status": "PERSISTED", "values": len(bundle["values"])}
+
+    monkeypatch.setattr(scheduler.continuous_store, "get", fake_get)
+    monkeypatch.setattr(scheduler.continuous_store, "claim_request", fake_claim)
+    monkeypatch.setattr(scheduler, "ingest_metno_forecast", fake_metno)
+    monkeypatch.setattr(scheduler, "persist_metno_forecast_bundle", fake_persist)
+    result = asyncio.run(scheduler.run_metno_cycle())
+
+    assert calls == ["formigal", "panticosa"]
+    assert [bundle["resort_id"] for bundle in persisted] == ["formigal", "panticosa"]
+    assert all(bundle["model_family"] == "ECMWF_HRES" for bundle in persisted)
+    assert all(item["persistence_status"] == "PERSISTED" for item in result["results"])
+    assert [item["status"] for item in result["results"]] == ["ONLINE", "ONLINE"]
