@@ -700,6 +700,29 @@ def test_source_registry_classifies_thirteen_hour_metno_record_stale():
     assert server.classify_source_status(record, now)["status"] == "stale"
 
 
+def test_cached_map_requires_area_counts_and_resort_attribution():
+    legacy = {
+        "status": "AVAILABLE",
+        "retrieved_at": "2027-01-02T03:00:00Z",
+        "features": [{"properties": {"name": "Pista sin ámbito"}}],
+    }
+    assert not server._cached_map_has_resort_attribution(legacy)
+
+    attributed = {
+        "status": "AVAILABLE",
+        "retrieved_at": "2027-01-02T03:00:00Z",
+        "feature_counts_by_area": {"Formigal": 1, "Panticosa": 0},
+        "features": [{"properties": {"name": "Pista", "resort": "Formigal"}}],
+    }
+    assert server._cached_map_has_resort_attribution(attributed)
+
+    malformed = {
+        **attributed,
+        "features": [{"properties": {"name": "Pista"}}],
+    }
+    assert not server._cached_map_has_resort_attribution(malformed)
+
+
 def test_static_source_cache_requires_fresh_timezone_aware_timestamp():
     now = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
     assert server._cached_source_is_fresh(

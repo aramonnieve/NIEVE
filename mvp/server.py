@@ -1172,6 +1172,26 @@ def _cached_source_is_fresh(
         return False
 
 
+def _cached_map_has_resort_attribution(record: Any) -> bool:
+    if not isinstance(record, dict):
+        return False
+    counts = record.get("feature_counts_by_area")
+    if not isinstance(counts, dict) or any(
+        area not in counts or not isinstance(counts[area], int) or counts[area] < 0
+        for area in AREAS
+    ):
+        return False
+    features = record.get("features")
+    if not isinstance(features, list):
+        return False
+    return all(
+        isinstance(feature, dict)
+        and isinstance(feature.get("properties"), dict)
+        and feature["properties"].get("resort") in AREAS
+        for feature in features
+    )
+
+
 def validate_contracts(products: dict[str, dict[str, Any]]) -> None:
     if tuple(products) != CONTRACTS:
         raise ValueError("contract_names_mismatch")
@@ -1323,7 +1343,10 @@ async def refresh_all() -> dict[str, Any]:
                 return await fetch_elevations(client)
 
             async def map_source():
-                if _cached_source_is_fresh(cached_map, 1440, partial_max_age_minutes=360):
+                if (
+                    _cached_source_is_fresh(cached_map, 1440, partial_max_age_minutes=360)
+                    and _cached_map_has_resort_attribution(cached_map)
+                ):
                     return cached_map, None
                 return await fetch_overpass(client)
 
