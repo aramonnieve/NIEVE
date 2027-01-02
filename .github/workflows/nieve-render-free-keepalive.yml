@@ -107,7 +107,11 @@ jobs:
           print(f"{expected}=verified status={data['status']} points={len(points)} age_seconds={int(data['age_seconds'])}")
           PY
           done
-          python - <<'PY'
+          verified=0
+          for attempt in $(seq 1 12); do
+            curl --fail --silent --show-error --retry 1 --retry-delay 3 --max-time 60 \
+              "${API_BASE_URL}/api/ingestion/status" --output /tmp/nieve-ingestion.json
+            if python - <<'PY'
           import json
           from datetime import datetime, timezone
           with open("/tmp/nieve-ingestion.json", encoding="utf-8") as handle:
@@ -134,6 +138,16 @@ jobs:
                   raise SystemExit(f"structured_metno_persistence_stale:{resort}:age_seconds={int(age_seconds)}")
               print(f"structured_{resort}=verified runs={row['runs_count']} values={row['values_count']} age_seconds={int(age_seconds)}")
           PY
+            then
+              verified=1
+              break
+            fi
+            sleep 15
+          done
+          if [ "$verified" -ne 1 ]; then
+            echo "Structured MET Norway persistence did not become ready for both resorts."
+            exit 1
+          fi
           echo "production_metno_feeds=verified"
           echo "structured_metno_persistence=verified"
           echo "keepalive=successful"
