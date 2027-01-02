@@ -42,6 +42,7 @@ REQUIRED_PERSISTENCE_TABLES = (
     "resort", "piste", "forecast_run", "piste_prediction", "normalized_observation",
     "weather_snapshot", "weather_snapshot_hourly", "weather_snapshot_capture",
     "forecast_run_provenance", "nwp_forecast_run", "nwp_forecast_value",
+    "provider_forecast_run", "provider_forecast_value",
 )
 _READINESS_CACHE_SECONDS = 15.0
 _READINESS_CACHE = {}
@@ -1132,6 +1133,170 @@ async def persist_nwp_forecast_bundle(bundle: dict) -> dict:
         await _close_connection()
         return {"persisted": False, "status": "PERSISTENCE_FAILED",
                 "error_type": type(exc).__name__, "runs": 0, "values": 0}
+
+
+async def persist_metno_forecast_bundle(bundle: dict) -> dict:
+    """Persist MET Norway model output separately from observations and piste predictions."""
+    if not isinstance(bundle, dict) or not isinstance(bundle.get("values"), list) or not bundle["values"]:
+        return {"persisted": False, "status": "INVALID_BUNDLE", "runs": 0, "values": 0}
+    if not _DATABASE_URL:
+        return {"persisted": False, "status": "DATABASE_DISABLED", "runs": 0, "values": 0}
+    try:
+        issued = _parse_snapshot_timestamp(bundle["run_issued_at_utc"], "run_issued_at_utc")
+        retrieved = _parse_snapshot_timestamp(bundle["retrieved_at_utc"], "retrieved_at_utc")
+        if retrieved < issued - timedelta(days=2):
+            raise ValueError("metno_retrieval_precedes_model_cycle")
+        expected_values = []
+        for item in bundle["values"]:
+            expected_values.append((
+                str(item["source_record_id"]),
+                _parse_snapshot_timestamp(item["valid_at_utc"], "valid_at_utc"),
+                str(item["parameter"]), float(item["value"]), str(item["units"]),
+                _parse_snapshot_timestamp(item["interval_start_at_utc"], "interval_start_at_utc"),
+                _parse_snapshot_timestamp(item["interval_end_at_utc"], "interval_end_at_utc"),
+                float(item["interval_hours"]), str(item["spatial_support"]), str(item["level_type"]),
+            ))
+        async with asyncio.timeout(_PERSISTENCE_TIMEOUT_SECONDS * 3):
+            async with _LOCK:
+                if not await _initialize_locked():
+                    return {"persisted": False, "status": "DATABASE_NOT_READY", "runs": 0, "values": 0}
+                cursor = await _CONNECTION.execute(
+                    "SELECT to_regclass('public.provider_forecast_run'), to_regclass('public.provider_forecast_value')"
+                )
+                run_table, value_table = await cursor.fetchone()
+                if run_table is None or value_table is None:
+                    return {"persisted": False, "status": "SCHEMA_MISSING", "runs": 0, "values": 0}
+                async with _CONNECTION.transaction():
+                    cursor = await _CONNECTION.execute(
+                        """INSERT INTO provider_forecast_run
+                           (source_id, resort_id, model_id, model_family, dependence_group,
+                            run_issued_at, retrieved_at, source_url, raw_sha256, raw_bytes,
+                            license_status, attribution, temporal_resolution,
+                            model_grid_resolution_km, latitude, longitude, elevation_m, forecast_horizon)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                           ON CONFLICT (source_id, resort_id, model_id, run_issued_at, raw_sha256)
+                           DO NOTHING RETURNING id""",
+                        (bundle["source_id"], bundle["resort_id"], bundle["model_id"],
+                         bundle["model_family"], bundle["dependence_group"], issued, retrieved,
+                         bundle["source_url"], bundle["raw_sha256"], int(bundle["raw_bytes"]),
+                         bundle["license_status"], bundle["attribution"], bundle["temporal_resolution"],
+                         bundle.get("model_grid_resolution_km"), float(bundle["latitude"]),
+                         float(bundle["longitude"]), bundle.get("elevation_m"), bundle["forecast_horizon"]),
+                    )
+                    row = await cursor.fetchone()
+                    if row is None:
+                        cursor = await _CONNECTION.execute(
+                            """SELECT id, model_family, dependence_group, source_url, raw_bytes,
+                                      license_status, attribution, temporal_resolution,
+                                      model_grid_resolution_km, latitude, longitude, elevation_m, forecast_horizon
+                               FROM provider_forecast_run
+                               WHERE source_id=%s AND resort_id=%s AND model_id=%s
+                                 AND run_issued_at=%s AND raw_sha256=%s""",
+                            (bundle["source_id"], bundle["resort_id"], bundle["model_id"], issued, bundle["raw_sha256"]),
+                        )
+                        row = await cursor.fetchone()
+                        expected_metadata = (
+                            bundle["model_family"], bundle["dependence_group"], bundle["source_url"],
+                            int(bundle["raw_bytes"]), bundle["license_status"], bundle["attribution"],
+                            bundle["temporal_resolution"], bundle.get("model_grid_resolution_km"),
+                            float(bundle["latitude"]), float(bundle["longitude"]), bundle.get("elevation_m"),
+                            bundle["forecast_horizon"],
+                        )
+                        if row is not None and tuple(row[1:]) != expected_metadata:
+                            raise RuntimeError("metno_forecast_run_immutable_metadata_mismatch")
+                    if row is None:
+                        raise RuntimeError("metno_forecast_run_idempotency_lookup_failed")
+                    run_id = int(row[0])
+                    async with _CONNECTION.cursor() as cursor:
+                        await cursor.executemany(
+                            """INSERT INTO provider_forecast_value
+                               (run_id, source_record_id, valid_at, parameter, value, units,
+                                interval_start_at, interval_end_at, interval_hours, spatial_support, level_type)
+                               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                               ON CONFLICT (run_id, source_record_id) DO NOTHING""",
+                            [(run_id, item[0], item[1], item[2], item[3], item[4],
+                              item[5], item[6], item[7], item[8], item[9]) for item in expected_values],
+                        )
+                    cursor = await _CONNECTION.execute(
+                        """SELECT source_record_id, valid_at, parameter, value, units,
+                                  interval_start_at, interval_end_at, interval_hours, spatial_support, level_type
+                           FROM provider_forecast_value WHERE run_id=%s ORDER BY source_record_id""",
+                        (run_id,),
+                    )
+                    stored = await cursor.fetchall()
+                    stored_values = [tuple(item) for item in stored]
+                    expected_sorted = sorted(expected_values, key=lambda item: item[0])
+                    if stored_values != expected_sorted:
+                        raise RuntimeError("metno_forecast_value_immutable_content_mismatch")
+        _record_success()
+        return {"persisted": True, "status": "PERSISTED", "runs": 1,
+                "values": len(expected_values), "run_id": run_id,
+                "source_id": bundle["source_id"], "resort": bundle["resort_id"],
+                "run_issued_at_utc": issued.isoformat(), "raw_sha256": bundle["raw_sha256"]}
+    except Exception as exc:
+        _record_failure(exc, phase="metno_forecast_write")
+        await _close_connection()
+        return {"persisted": False, "status": "PERSISTENCE_FAILED",
+                "error_type": type(exc).__name__, "runs": 0, "values": 0}
+
+
+async def metno_forecast_persistence_status() -> dict:
+    """Return read-only structured MET Norway forecast counts by resort."""
+    checked_at = _utc_now()
+    if not _DATABASE_URL:
+        return {"status": "not_configured", "checked_at": checked_at, "areas": {}}
+    connection = None
+    try:
+        async with asyncio.timeout(2.5):
+            connection = await psycopg.AsyncConnection.connect(
+                _DATABASE_URL, connect_timeout=_CONNECT_TIMEOUT_SECONDS, autocommit=True,
+            )
+            await connection.execute("BEGIN READ ONLY")
+            await connection.execute("SET LOCAL statement_timeout = '1000ms'")
+            cursor = await connection.execute(
+                "SELECT to_regclass('public.provider_forecast_run'), to_regclass('public.provider_forecast_value')"
+            )
+            run_table, value_table = await cursor.fetchone()
+            if run_table is None or value_table is None:
+                return {"status": "schema_missing", "checked_at": checked_at, "areas": {}}
+            cursor = await connection.execute(
+                """SELECT r.resort_id, COUNT(DISTINCT r.id)::bigint, COUNT(v.id)::bigint,
+                          MAX(r.run_issued_at), MAX(r.retrieved_at), MAX(v.valid_at)
+                   FROM provider_forecast_run r
+                   LEFT JOIN provider_forecast_value v ON v.run_id=r.id
+                   WHERE r.source_id='MET_NORWAY_LOCATIONFORECAST_2_0'
+                   GROUP BY r.resort_id ORDER BY r.resort_id"""
+            )
+            rows = await cursor.fetchall()
+            areas = {
+                row[0]: {
+                    "runs_count": int(row[1]), "values_count": int(row[2]),
+                    "latest_model_run_issued_at": row[3].isoformat() if row[3] else None,
+                    "latest_retrieved_at": row[4].isoformat() if row[4] else None,
+                    "latest_valid_at": row[5].isoformat() if row[5] else None,
+                } for row in rows
+            }
+            complete = all(
+                areas.get(area, {}).get("runs_count", 0) > 0
+                and areas.get(area, {}).get("values_count", 0) > 0
+                for area in ("formigal", "panticosa")
+            )
+            return {"status": "ready" if complete else ("partial" if areas else "empty"),
+                    "checked_at": checked_at, "areas": areas}
+    except Exception as exc:
+        logger.warning("metno_forecast_persistence_status_failed error=%s", type(exc).__name__)
+        return {"status": "unavailable", "checked_at": checked_at, "areas": {},
+                "error_type": type(exc).__name__}
+    finally:
+        if connection is not None:
+            try:
+                await connection.rollback()
+            except Exception:
+                pass
+            try:
+                await connection.close()
+            except Exception:
+                pass
 
 
 async def load_prediction_history(

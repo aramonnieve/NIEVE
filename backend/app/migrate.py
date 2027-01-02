@@ -74,6 +74,16 @@ REQUIRED_COLUMNS = {
         "latitude_deg", "value", "units", "diagnostic", "n_grid_points",
         "longitude_coverage_deg",
     },
+    "provider_forecast_run": {
+        "id", "source_id", "resort_id", "model_id", "model_family", "dependence_group",
+        "run_issued_at", "retrieved_at", "source_url", "raw_sha256", "raw_bytes",
+        "license_status", "attribution", "temporal_resolution", "model_grid_resolution_km",
+        "latitude", "longitude", "elevation_m", "forecast_horizon",
+    },
+    "provider_forecast_value": {
+        "id", "run_id", "source_record_id", "valid_at", "parameter", "value", "units",
+        "interval_start_at", "interval_end_at", "interval_hours", "spatial_support", "level_type",
+    },
     "schema_migrations": {"version", "checksum", "applied_at"},
 }
 

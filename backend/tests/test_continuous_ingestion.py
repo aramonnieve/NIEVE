@@ -1,4 +1,7 @@
 import asyncio
+import hashlib
+import json
+import pytest
 from datetime import datetime, timedelta, timezone
 
 from app import continuous_ingestion, weather
@@ -493,3 +496,71 @@ def test_noaa_teleconnection_ingestion_does_not_fetch_without_persistence_cooldo
     result = asyncio.run(continuous_ingestion.ingest_noaa_teleconnection_indices())
 
     assert result == {"status": "PERSISTENCE_UNAVAILABLE", "error": "RuntimeError"}
+
+
+def test_metno_forecast_bundle_preserves_provider_native_values_and_intervals():
+    payload = {
+        "properties": {
+            "meta": {"updated_at": "2027-01-02T06:00:00Z"},
+            "timeseries": [
+                {
+                    "time": "2027-01-02T07:00:00Z",
+                    "data": {
+                        "instant": {"details": {
+                            "air_temperature": -3.2,
+                            "relative_humidity": 91.0,
+                            "wind_speed": 5.0,
+                            "wind_from_direction": 270.0,
+                            "air_pressure_at_sea_level": 1001.0,
+                        }},
+                        "next_1_hours": {"details": {"precipitation_amount": 0.8}},
+                        "next_6_hours": {"details": {"precipitation_amount": 2.4}},
+                    },
+                },
+                {
+                    "time": "2027-01-02T08:00:00Z",
+                    "data": {"instant": {"details": {"air_temperature": None, "wind_speed": 4.0}}},
+                },
+            ],
+        }
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    extra = {
+        "retrieved_at_utc": "2027-01-02T07:05:00+00:00",
+        "payload_sha256": hashlib.sha256(canonical).hexdigest(),
+        "temporal_resolution": "provider_native_hourly_then_6h",
+        "model_grid_resolution_km": 9,
+        "forecast_horizon": "0-10 days",
+    }
+    bundle = continuous_ingestion.build_metno_forecast_bundle(
+        "formigal", payload, extra, "https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=42.7700&lon=-0.3600"
+    )
+    assert bundle["model_id"] == "ECMWF_HRES"
+    assert bundle["dependence_group"] == "ECMWF_HRES"
+    assert bundle["run_issued_at_utc"] == "2027-01-02T06:00:00+00:00"
+    assert bundle["raw_sha256"] == extra["payload_sha256"]
+    assert any(v["parameter"] == "air_temperature" and v["value"] == -3.2 for v in bundle["values"])
+    precip = [v for v in bundle["values"] if v["parameter"].startswith("precipitation_amount")]
+    assert {(v["parameter"], v["interval_hours"], v["value"]) for v in precip} == {
+        ("precipitation_amount_1h", 1.0, 0.8),
+        ("precipitation_amount_6h", 6.0, 2.4),
+    }
+    assert {(v["interval_start_at_utc"], v["interval_end_at_utc"]) for v in precip} == {
+        ("2027-01-02T07:00:00+00:00", "2027-01-02T08:00:00+00:00"),
+        ("2027-01-02T07:00:00+00:00", "2027-01-02T13:00:00+00:00"),
+    }
+    assert all(v["level_type"] == "provider_native" for v in bundle["values"])
+    assert all(v["spatial_support"] == "provider_model_grid_point_at_resort_coordinate" for v in bundle["values"])
+    assert not any(v["parameter"] == "snowfall" for v in bundle["values"])
+
+
+def test_metno_forecast_bundle_rejects_payload_hash_mismatch():
+    payload = {"properties": {"meta": {"updated_at": "2027-01-02T06:00:00Z"}, "timeseries": [
+        {"time": "2027-01-02T07:00:00Z", "data": {"instant": {"details": {"air_temperature": -2}}}}
+    ]}}
+    with pytest.raises(ValueError, match="payload_sha256_mismatch"):
+        continuous_ingestion.build_metno_forecast_bundle(
+            "panticosa", payload,
+            {"retrieved_at_utc": "2027-01-02T07:05:00Z", "payload_sha256": "0" * 64},
+            "https://api.met.no/weatherapi/locationforecast/2.0/complete"
+        )

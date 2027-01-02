@@ -19,6 +19,7 @@ ALLOWED_INITIALIZER_CALLERS = {
     "get_piste_geospatial",
     "geospatial_integrity_status",
     "persist_nwp_forecast_bundle",
+    "persist_metno_forecast_bundle",
 }
 INITIALIZATION_SQL = re.compile(
     r"^\s*(?:CREATE\s+(?:EXTENSION|TABLE|INDEX|UNIQUE\s+INDEX|SCHEMA|TYPE|SEQUENCE|TRIGGER|FUNCTION|VIEW)|"
