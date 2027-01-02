@@ -109,8 +109,11 @@ jobs:
           done
           verified=0
           for attempt in $(seq 1 12); do
-            curl --fail --silent --show-error --retry 1 --retry-delay 3 --max-time 60 \
-              "${API_BASE_URL}/api/ingestion/status" --output /tmp/nieve-ingestion.json
+            if ! curl --fail --silent --show-error --retry 1 --retry-delay 3 --max-time 20 \
+              "${API_BASE_URL}/api/ingestion/status" --output /tmp/nieve-ingestion.json; then
+              sleep 15
+              continue
+            fi
             if python - <<'PY'
           import json
           from datetime import datetime, timezone
