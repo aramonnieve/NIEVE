@@ -250,6 +250,7 @@ def test_production_simulation_adds_weather_tables_without_changing_legacy_schem
             "20261217_002_erhin_historical_provenance",
             "20261221_003_forecast_run_provenance",
             "20261224_004_stratospheric_forecasts",
+            "20270102_005_metno_forecast_persistence",
         ]
         after = _legacy_snapshot(connection)
         assert after == before
