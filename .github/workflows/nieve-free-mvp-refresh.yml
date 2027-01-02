@@ -3,8 +3,8 @@ name: NIEVE free MVP source refresh and freshness recheck
 
 on:
   schedule:
-    # Re-evaluate model freshness every 2h; provider requests remain protected by the 6h cache cooldown.
-    - cron: "17 */2 * * *"
+    # Re-evaluate model freshness hourly; provider requests remain protected by the 6h cache cooldown and HTTP Expires.
+    - cron: "17 * * * *"
   workflow_dispatch:
   push:
     branches: [main]

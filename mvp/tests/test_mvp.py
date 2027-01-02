@@ -263,12 +263,72 @@ def test_overpass_failure_uses_bounded_osm_map_api_fallback():
     assert error is None
     assert result["status"] == "AVAILABLE"
     assert result["fallback_source"] == "OPENSTREETMAP_MAP_API"
-    assert result["overpass_state"] == "PARTIAL"
+    assert result["overpass_state"] == "ERROR"
     assert result["feature_counts_by_area"] == {"Formigal": 2, "Panticosa": 2}
     assert result["feature_count"] == 4
     assert result["fallback_reason"]
 
 
+
+def test_overpass_keeps_all_features_and_labels_each_resort_without_silent_truncation(monkeypatch):
+    formigal_elements = [
+        {
+            "type": "way",
+            "id": index,
+            "geometry": [
+                {"lon": -0.36, "lat": 42.77},
+                {"lon": -0.361, "lat": 42.771},
+            ],
+            "tags": {"piste:type": "downhill"},
+        }
+        for index in range(251)
+    ]
+    panticosa_elements = [
+        {
+            "type": "way",
+            "id": 9001,
+            "geometry": [
+                {"lon": -0.27, "lat": 42.705},
+                {"lon": -0.271, "lat": 42.706},
+            ],
+            "tags": {"aerialway": "chair_lift"},
+        }
+    ]
+
+    class Response:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self.payload
+
+    class Client:
+        async def post(self, url, *, data, headers):
+            query = data["data"]
+            if "42.72,-0.45,42.81,-0.33" in query:
+                return Response({"elements": formigal_elements})
+            if "42.66,-0.33,42.75,-0.22" in query:
+                return Response({"elements": panticosa_elements})
+            raise AssertionError("Unexpected Overpass bounding box")
+
+        async def get(self, *args, **kwargs):
+            raise AssertionError("Fallback must not run when both Overpass areas are covered")
+
+    async def no_wait(_seconds):
+        return None
+
+    monkeypatch.setattr(server.asyncio, "sleep", no_wait)
+    result, error = asyncio.run(server.fetch_overpass(Client()))
+
+    assert error is None
+    assert result["status"] == "AVAILABLE"
+    assert result["feature_count"] == 252
+    assert result["feature_counts_by_area"] == {"Formigal": 251, "Panticosa": 1}
+    assert all(feature["properties"]["resort"] == "Formigal" for feature in result["features"][:251])
+    assert result["features"][-1]["properties"]["resort"] == "Panticosa"
 
 def test_met_norway_age_ten_minutes_is_available():
     now = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
@@ -1029,6 +1089,8 @@ def test_free_mvp_refresh_workflow_restores_deploy_root_snapshot_paths():
     assert "git archive origin/deploy data/snapshots data/current | tar -x -C /tmp/nieve-deploy-data" in content
     assert "site/data/snapshots" not in content
     assert "site/data/current" not in content
+    assert '- cron: "17 * * * *"' in content
+    assert "Re-evaluate model freshness hourly" in content
 
 
 def test_free_mvp_refresh_workflow_uses_confirmed_human_metno_acceptance():

@@ -7,6 +7,7 @@ on:
       - "scripts/refresh_free_mvp.py"
       - "scripts/build_free_mvp_site.py"
       - ".github/workflows/nieve-free-mvp-validation.yml"
+      - ".github/workflows/nieve-free-mvp-refresh.yml"
       - "render.yaml"
   push:
     branches: [main]
@@ -15,6 +16,7 @@ on:
       - "scripts/refresh_free_mvp.py"
       - "scripts/build_free_mvp_site.py"
       - ".github/workflows/nieve-free-mvp-validation.yml"
+      - ".github/workflows/nieve-free-mvp-refresh.yml"
       - "render.yaml"
 
 permissions:
