@@ -107,7 +107,52 @@ jobs:
           print(f"{expected}=verified status={data['status']} points={len(points)} age_seconds={int(data['age_seconds'])}")
           PY
           done
+          verified=0
+          for attempt in $(seq 1 12); do
+            if ! curl --fail --silent --show-error --retry 1 --retry-delay 3 --max-time 20 \
+              "${API_BASE_URL}/api/ingestion/status" --output /tmp/nieve-ingestion.json; then
+              sleep 15
+              continue
+            fi
+            if python - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          with open("/tmp/nieve-ingestion.json", encoding="utf-8") as handle:
+              ingestion = json.load(handle)
+          persistence = ingestion.get("metno_forecast_persistence")
+          if not isinstance(persistence, dict) or persistence.get("status") != "ready":
+              raise SystemExit(f"structured_metno_persistence_not_ready:{persistence}")
+          areas = persistence.get("areas", {})
+          now = datetime.now(timezone.utc)
+          for resort in ("formigal", "panticosa"):
+              row = areas.get(resort)
+              if not isinstance(row, dict):
+                  raise SystemExit(f"structured_metno_resort_missing:{resort}")
+              if int(row.get("runs_count", 0)) < 1 or int(row.get("values_count", 0)) < 1:
+                  raise SystemExit(f"structured_metno_rows_missing:{resort}:{row}")
+              raw_stamp = row.get("latest_retrieved_at")
+              if not isinstance(raw_stamp, str):
+                  raise SystemExit(f"structured_metno_retrieval_timestamp_missing:{resort}")
+              stamp = datetime.fromisoformat(raw_stamp.replace("Z", "+00:00"))
+              if stamp.tzinfo is None or stamp.utcoffset() is None:
+                  raise SystemExit(f"structured_metno_timestamp_not_utc:{resort}")
+              age_seconds = (now - stamp.astimezone(timezone.utc)).total_seconds()
+              if age_seconds < 0 or age_seconds > 21600:
+                  raise SystemExit(f"structured_metno_persistence_stale:{resort}:age_seconds={int(age_seconds)}")
+              print(f"structured_{resort}=verified runs={row['runs_count']} values={row['values_count']} age_seconds={int(age_seconds)}")
+          PY
+            then
+              verified=1
+              break
+            fi
+            sleep 15
+          done
+          if [ "$verified" -ne 1 ]; then
+            echo "Structured MET Norway persistence did not become ready for both resorts."
+            exit 1
+          fi
           echo "production_metno_feeds=verified"
+          echo "structured_metno_persistence=verified"
           echo "keepalive=successful"
       - name: Verify published static dashboard contracts and source freshness
         env:
