@@ -820,3 +820,49 @@ def test_metno_cycle_persists_structured_forecasts_for_both_resorts(monkeypatch)
     assert all(bundle["model_family"] == "ECMWF_HRES" for bundle in persisted)
     assert all(item["persistence_status"] == "PERSISTED" for item in result["results"])
     assert [item["status"] for item in result["results"]] == ["ONLINE", "ONLINE"]
+
+
+def test_metno_cycle_backfills_cached_payload_without_repeating_provider_request(monkeypatch):
+    payload = {
+        "properties": {
+            "meta": {"updated_at": "2027-01-02T06:00:00Z"},
+            "timeseries": [{
+                "time": "2027-01-02T07:00:00Z",
+                "data": {"instant": {"details": {"air_temperature": -2.0}}},
+            }],
+        }
+    }
+    now = datetime(2027, 1, 2, 10, 0, tzinfo=timezone.utc)
+    records = {
+        f"metno_locationforecast_{resort}": {
+            "fetched_at": "2027-01-02T09:00:00+00:00",
+            "source_url": f"https://api.met.no/locationforecast/{resort}",
+            "extra": {"retrieved_at_utc": "2027-01-02T09:00:00+00:00"},
+            "payload": payload,
+        }
+        for resort in ("formigal", "panticosa")
+    }
+    persisted, claims = [], []
+
+    async def forbidden_fetch(resort):
+        pytest.fail("MET Norway cooldown must prevent a new provider request")
+
+    def fake_claim(source, **kwargs):
+        claims.append(source)
+        return False
+
+    async def fake_persist(bundle):
+        persisted.append(bundle)
+        return {"persisted": True, "status": "PERSISTED", "values": len(bundle["values"])}
+
+    monkeypatch.setattr(scheduler, "_now", lambda: now)
+    monkeypatch.setattr(scheduler.continuous_store, "get", lambda source, **kwargs: records.get(source))
+    monkeypatch.setattr(scheduler.continuous_store, "claim_request", fake_claim)
+    monkeypatch.setattr(scheduler, "ingest_metno_forecast", forbidden_fetch)
+    monkeypatch.setattr(scheduler, "persist_metno_forecast_bundle", fake_persist)
+    result = asyncio.run(scheduler.run_metno_cycle())
+
+    assert len(claims) == 2
+    assert {bundle["resort_id"] for bundle in persisted} == {"formigal", "panticosa"}
+    assert all(item["status"] == "SKIPPED_PROVIDER_INTERVAL" for item in result["results"])
+    assert all(item["persistence_status"] == "PERSISTED" for item in result["results"])

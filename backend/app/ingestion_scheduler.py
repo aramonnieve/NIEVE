@@ -742,12 +742,29 @@ async def run_metno_cycle() -> dict:
                 logger.warning("metno_cooldown_timestamp_unavailable resort=%s error=%s", resort, type(exc).__name__)
                 return {"resort": resort, "status": "SKIPPED_COOLDOWN_STATE_UNAVAILABLE"}
             next_allowed_at = fetched_at + timedelta(seconds=METNO_INTERVAL)
-            return {
+            skipped = {
                 "resort": resort,
                 "status": "SKIPPED_PROVIDER_INTERVAL",
                 "last_request_at": fetched_at.isoformat(),
                 "next_allowed_at": next_allowed_at.isoformat(),
             }
+            # A prior raw payload may predate this structured schema. Backfill it
+            # without issuing another request or violating the provider cooldown.
+            payload = current.get("payload") or current.get("last_success_payload")
+            if payload is not None:
+                try:
+                    bundle = build_metno_forecast_bundle(
+                        resort, payload, current.get("extra") or previous_extra,
+                        current.get("source_url") or previous_source_url or "",
+                    )
+                    persistence = await persist_metno_forecast_bundle(bundle)
+                    skipped["persistence"] = persistence
+                    skipped["persistence_status"] = persistence.get("status")
+                except Exception as exc:
+                    skipped["persistence_status"] = "PERSISTENCE_ERROR"
+                    skipped["persistence_error_type"] = type(exc).__name__
+                    logger.exception("metno_cached_forecast_backfill_failed resort=%s", resort)
+            return skipped
 
         try:
             result = await ingest_metno_forecast(resort)
