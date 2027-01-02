@@ -22,9 +22,11 @@ from fastapi import APIRouter, Header, HTTPException
 
 from . import continuous_store
 from .weather import forecast_bundle
-from .continuous_ingestion import run_continuous_cycle, ingest_aemet_station_observations, ingest_metno_forecast
+from .continuous_ingestion import (run_continuous_cycle, ingest_aemet_station_observations,
+                                   ingest_metno_forecast, build_metno_forecast_bundle)
 from .db import (persist_weather_snapshot, persist_normalized_observations,
-                 persist_nwp_forecast_bundle, nwp_persistence_status)
+                 persist_nwp_forecast_bundle, nwp_persistence_status,
+                 persist_metno_forecast_bundle, metno_forecast_persistence_status)
 from .ingestion import build_normalized_observations
 from .ecmwf_open_data import (SOURCE_ID as ECMWF_SOURCE_ID, fetch_ecmwf_open_data, verify_s3_archive_bundle)
 from .stratospheric_forecast import (fetch_stratospheric_forecast, persist_bundle as persist_stratospheric_bundle, classify_wind_reversal)
@@ -759,6 +761,30 @@ async def run_metno_cycle() -> dict:
                     source, cached_payload, status="NO_NEW_SCENE",
                     source_url=previous_source_url, extra=previous_extra,
                 )
+        if result.get("status") in {"ONLINE", "NO_NEW_SCENE"}:
+            try:
+                current = continuous_store.get(source, allow_last_success=True) or previous or {}
+                payload = current.get("payload") or current.get("last_success_payload")
+                if payload is not None:
+                    bundle = build_metno_forecast_bundle(
+                        resort, payload, current.get("extra") or previous_extra,
+                        current.get("source_url") or previous_source_url or "",
+                    )
+                    persistence = await persist_metno_forecast_bundle(bundle)
+                    result["persistence"] = persistence
+                    result["persistence_status"] = persistence.get("status")
+                    if not persistence.get("persisted"):
+                        result["status"] = "DEGRADED"
+                        logger.error("metno_forecast_structured_persistence_failed resort=%s status=%s",
+                                     resort, persistence.get("status"))
+                else:
+                    result["persistence_status"] = "NO_DURABLE_PAYLOAD"
+                    result["status"] = "DEGRADED"
+            except Exception as exc:
+                result["persistence_status"] = "PERSISTENCE_ERROR"
+                result["persistence_error_type"] = type(exc).__name__
+                result["status"] = "DEGRADED"
+                logger.exception("metno_forecast_structured_persistence_failed resort=%s", resort)
         return {"resort": resort, **result}
 
     async with _metno_cycle_lock:
@@ -851,10 +877,12 @@ def _authorized(authorization: str | None) -> bool:
 async def ingestion_status():
     # Report NWP persistence from PostgreSQL itself, not only in-memory scheduler state.
     nwp_status = await nwp_persistence_status()
+    metno_status = await metno_forecast_persistence_status()
     return {"scheduler_enabled": os.getenv("INGESTION_SCHEDULER_ENABLED", "false").lower() in {"1", "true", "yes", "on"},
             "interval_seconds": {"observations": OBSERVATION_INTERVAL, "weather": WEATHER_INTERVAL, "satellite": SATELLITE_INTERVAL, "metno": METNO_INTERVAL},
             "sources": _snapshot_status(),
             "nwp_persistence": nwp_status,
+            "metno_forecast_persistence": metno_status,
             "aemet_api_key_configured": bool(os.getenv("AEMET_API_KEY")),
             "saih_feed_configured": bool(SAIH_URL),
             "ecmwf_open_data_enabled": os.getenv("ECMWF_OPEN_DATA_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"},

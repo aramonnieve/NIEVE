@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
 import os
 from email.utils import parsedate_to_datetime
 
@@ -74,6 +75,123 @@ async def ingest_weather(resort: str = "formigal") -> dict[str, Any]:
     except Exception as exc:
         continuous_store.put(f"weather_{resort}", None, status="UNAVAILABLE", extra={"error": type(exc).__name__})
         return {"status": "UNAVAILABLE", "error": type(exc).__name__}
+
+
+def build_metno_forecast_bundle(
+    resort: str,
+    payload: dict[str, Any],
+    extra: dict[str, Any],
+    source_url: str,
+) -> dict[str, Any]:
+    """Build an immutable, provider-native forecast bundle without inventing missing fields."""
+    if resort not in RESORTS or not isinstance(payload, dict) or not isinstance(extra, dict):
+        raise ValueError("invalid_metno_forecast_input")
+    properties = payload.get("properties") if isinstance(payload.get("properties"), dict) else {}
+    meta = properties.get("meta") if isinstance(properties.get("meta"), dict) else {}
+    timeseries = properties.get("timeseries")
+    if not isinstance(timeseries, list) or not timeseries:
+        raise ValueError("metno_timeseries_missing")
+
+    def parse_utc(value: Any, field: str) -> datetime:
+        if not isinstance(value, str) or not value:
+            raise ValueError(f"metno_{field}_missing")
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError(f"metno_{field}_timezone_missing")
+        return parsed.astimezone(timezone.utc)
+
+    run_issued = parse_utc(meta.get("updated_at"), "model_timestamp")
+    retrieved = parse_utc(extra.get("retrieved_at_utc"), "retrieval_timestamp")
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+    digest = hashlib.sha256(canonical).hexdigest()
+    supplied_digest = extra.get("payload_sha256")
+    if supplied_digest and supplied_digest != digest:
+        raise ValueError("metno_payload_sha256_mismatch")
+    latitude, longitude = RESORTS[resort]
+    values: list[dict[str, Any]] = []
+
+    def finite_number(value: Any) -> float | None:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        number = float(value)
+        return number if math.isfinite(number) else None
+
+    for point in timeseries:
+        if not isinstance(point, dict):
+            continue
+        valid_at = parse_utc(point.get("time"), "valid_timestamp")
+        data = point.get("data") if isinstance(point.get("data"), dict) else {}
+        instant = data.get("instant") if isinstance(data.get("instant"), dict) else {}
+        details = instant.get("details") if isinstance(instant.get("details"), dict) else {}
+        for parameter, key, units in (
+            ("air_temperature", "air_temperature", "degC"),
+            ("relative_humidity", "relative_humidity", "%"),
+            ("wind_speed", "wind_speed", "m/s"),
+            ("wind_speed_of_gust", "wind_speed_of_gust", "m/s"),
+            ("wind_from_direction", "wind_from_direction", "degree"),
+            ("air_pressure_at_sea_level", "air_pressure_at_sea_level", "hPa"),
+            ("cloud_area_fraction", "cloud_area_fraction", "%"),
+        ):
+            number = finite_number(details.get(key))
+            if number is None:
+                continue
+            values.append({
+                "source_record_id": f"{valid_at.isoformat()}:{parameter}:instant",
+                "valid_at_utc": valid_at.isoformat(),
+                "parameter": parameter,
+                "value": number,
+                "units": units,
+                "interval_start_at_utc": valid_at.isoformat(),
+                "interval_end_at_utc": valid_at.isoformat(),
+                "interval_hours": 0.0,
+                "spatial_support": "provider_model_grid_point_at_resort_coordinate",
+                "level_type": "surface",
+            })
+        for period in (1, 6, 12):
+            period_data = data.get(f"next_{period}_hours")
+            if not isinstance(period_data, dict):
+                continue
+            period_details = period_data.get("details") if isinstance(period_data.get("details"), dict) else {}
+            amount = finite_number(period_details.get("precipitation_amount"))
+            if amount is None:
+                continue
+            start_at = valid_at - timedelta(hours=period)
+            parameter = f"precipitation_amount_{period}h"
+            values.append({
+                "source_record_id": f"{valid_at.isoformat()}:{parameter}",
+                "valid_at_utc": valid_at.isoformat(),
+                "parameter": parameter,
+                "value": amount,
+                "units": "mm",
+                "interval_start_at_utc": start_at.isoformat(),
+                "interval_end_at_utc": valid_at.isoformat(),
+                "interval_hours": float(period),
+                "spatial_support": "provider_model_grid_point_at_resort_coordinate",
+                "level_type": "surface",
+            })
+    if not values:
+        raise ValueError("metno_forecast_has_no_numeric_values")
+    return {
+        "source_id": "MET_NORWAY_LOCATIONFORECAST_2_0",
+        "resort_id": resort,
+        "model_id": "ECMWF_HRES",
+        "model_family": "ECMWF_HRES",
+        "dependence_group": "ECMWF_HRES",
+        "run_issued_at_utc": run_issued.isoformat(),
+        "retrieved_at_utc": retrieved.isoformat(),
+        "source_url": source_url,
+        "raw_sha256": digest,
+        "raw_bytes": len(canonical),
+        "license_status": "CC_BY_4_0_TERMS_ACCEPTED_BY_AUTHORIZED_REPOSITORY_OWNER",
+        "attribution": "Weather data © MET Norway, Locationforecast 2.0, CC BY 4.0; global model source ECMWF HRES.",
+        "temporal_resolution": str(extra.get("temporal_resolution") or "provider_native_hourly_then_6h"),
+        "model_grid_resolution_km": finite_number(extra.get("model_grid_resolution_km")),
+        "latitude": float(latitude),
+        "longitude": float(longitude),
+        "elevation_m": None,
+        "forecast_horizon": str(extra.get("forecast_horizon") or "provider_native"),
+        "values": values,
+    }
 
 
 async def ingest_metno_forecast(resort: str = "formigal") -> dict[str, Any]:
