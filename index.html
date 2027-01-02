@@ -23,7 +23,7 @@ input{min-width:0;background:#0b1421;color:var(--ink);border:1px solid var(--lin
 form{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.notice{border-left:3px solid var(--warn);padding:8px 11px;color:var(--muted);background:#19283a}
 .actions{display:flex;justify-content:flex-end;margin-top:12px}.status{display:inline-block;border:1px solid var(--line);border-radius:20px;padding:2px 9px;font-size:12px;color:var(--accent)}.source-item{border-top:1px solid var(--line);padding:10px 0}.source-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.source-badge{display:inline-block;border:1px solid var(--line);border-radius:20px;padding:2px 9px;font-size:12px;text-transform:uppercase}.source-badge.available{color:#69d6a5;border-color:#31845f}.source-badge.stale{color:#f0c36d;border-color:#9c7633}.source-badge.blocked,.source-badge.disabled{color:#aab5c2;border-color:#647184}.source-badge.error{color:#ff8585;border-color:#a94c4c}.source-detail{color:var(--muted);font-size:12px;margin-top:4px}.source-item{border-top:1px solid var(--line);padding:10px 0}.source-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .overview-status{font-size:15px;font-weight:700;padding:12px;border:1px solid var(--line);border-radius:10px;background:#102033;margin:10px 0}.overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.overview-card{background:#102033;border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}.overview-card h3{margin:0;font-size:19px;color:var(--ink)}.overview-card .station-state{font-size:12px;color:var(--muted);margin:3px 0 12px}.overview-card .station-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.overview-card .station-metric{background:#0b1826;border:1px solid #263d54;border-radius:8px;padding:9px;min-width:0}.overview-card .station-metric span{display:block;color:var(--muted);font-size:11px}.overview-card .station-metric strong{display:block;font-size:18px;margin-top:3px;overflow-wrap:anywhere}.overview-card .station-foot{border-top:1px solid var(--line);padding-top:9px;margin-top:10px;color:var(--muted);font-size:11px}.priority-item{border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:10px;padding:12px;margin:8px 0;background:#19283a}.priority-item strong{display:block}.priority-item p{margin:4px 0;color:var(--muted);font-size:12px}.overview-kpis{margin-top:16px}.data-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}.data-card{border:1px solid var(--line);border-radius:11px;padding:12px;background:#102033;min-width:0}.data-card h3{margin:0 0 10px;font-size:15px;color:var(--accent)}.kv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:7px}.kv-card,.metric-card{background:#0b1826;border:1px solid #263d54;border-radius:8px;padding:8px;min-width:0}.kv-card span,.metric-card span{display:block;color:var(--muted);font-size:11px}.kv-card strong,.metric-card strong{display:block;margin-top:3px;font-size:13px;overflow-wrap:anywhere}.metric-card strong{font-size:17px}.value-list{margin:5px 0;padding-left:18px}.missing{color:var(--muted);font-size:12px}.alert-card{border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:10px;padding:12px;margin:8px 0;background:#19283a}.data-table th{background:#20364c;color:#dce8f3}.data-table td{white-space:normal;vertical-align:top}.report-cover{border-bottom:3px solid #70d9c6;padding-bottom:12px;margin-bottom:16px}.report-brand{font-size:25pt;font-weight:800;color:#17364a}.report-kicker{font-size:8pt;text-transform:uppercase;letter-spacing:.13em;color:#1b7775;font-weight:bold}.report-section{margin:16px 0}.report-section h2{font-size:14pt;color:#17364a;border-bottom:1px solid #b8c8d3;padding-bottom:5px}.report-note{background:#eef4f6;border-left:3px solid #c18b2d;padding:7px 9px;font-size:8pt;color:#3e5260}.report-footer{border-top:1px solid #cbd6dd;margin-top:16px;padding-top:7px;color:#607080;font-size:7pt}#print-document{display:none}
-footer{max-width:1180px;margin:auto;padding:18px;color:var(--muted);font-size:12px}
+footer{max-width:1180px;margin:auto;padding:18px;color:var(--muted);font-size:12px} .timeline-card{border:1px solid var(--line);border-radius:11px;padding:12px;background:#102033;min-width:0}.timeline-card h3{margin:0 0 8px;color:var(--accent);font-size:16px}.timeline-card table{font-size:12px}.timeline-card th,.timeline-card td{padding:7px 5px}.timeline-card td{white-space:nowrap}
 @media(max-width:600px){header{padding:14px 15px}main{padding:10px}.panel{padding:12px}#map{height:320px}.brand{font-size:23px}}
 @page{size:A4 portrait;margin:14mm 13mm 16mm}@media print{body{background:white;color:#111}.tabs,button,form,.actions{display:none!important}.view[hidden]{display:block!important}.panel{break-inside:avoid;background:white;color:#111;border:1px solid #bbb}.muted,.meta,footer{color:#444}#map{height:260px}body.printing-report header,body.printing-report main,body.printing-report footer{display:none!important}body.printing-report #print-document{display:block!important;background:#fff;color:#172331;font:10pt/1.35 Arial,Helvetica,sans-serif}body.printing-report .report-section{break-before:auto}body.printing-report .report-section+.report-section{break-before:page}body.printing-report .data-card,body.printing-report .kv-card,body.printing-report .metric-card{background:#f1f5f7;border:1px solid #cbd6dd;color:#172331;break-inside:avoid}body.printing-report .data-card h3{color:#17364a}body.printing-report .kv-card span,body.printing-report .metric-card span{color:#536777}body.printing-report .data-table{font-size:8pt;min-width:0}body.printing-report .data-table th{background:#eaf0f3;color:#28485a}body.printing-report .data-table td{color:#263744}body.printing-report .alert-card{background:#f7f8f8;color:#172331;break-inside:avoid}body.printing-report .missing{color:#607080}}
 </style>
@@ -52,6 +52,9 @@ footer{max-width:1180px;margin:auto;padding:18px;color:var(--muted);font-size:12
 <p id="data-status" class="muted" aria-live="polite">Esperando la primera consulta de datos.</p>
 <h2>Situación por estación</h2>
 <div id="cockpit-resorts" class="overview-grid"></div>
+<h2>Próximas horas</h2>
+<p class="muted">Evolución prevista por estación. Horas locales de Península (Europe/Madrid); cada precipitación corresponde al intervalo indicado por el modelo.</p>
+<div id="cockpit-timeline" class="data-grid"></div>
 <h2>Señales para revisar</h2>
 <div id="cockpit-priority-alerts"></div>
 <div class="grid overview-kpis">
@@ -315,6 +318,25 @@ function cockpitAreaCards(f,alerts,states){
   return "<article class='overview-card'><h3>"+esc(area)+"</h3><div class='station-state'>"+esc(statusLabel)+" · hora válida: "+esc(next.valid_at||"sin dato")+" UTC</div><div class='station-metrics'>"+html.map(([label,val])=>"<div class='station-metric'><span>"+esc(label)+"</span><strong>"+esc(val)+"</strong></div>").join("")+"</div><div class='station-foot'>Modelo: "+esc(stamp)+" UTC · recibido: "+esc(received)+" UTC<br>Fuente: MET Norway Locationforecast 2.0. No hay observaciones de pista ni medición de nieve.</div></article>";
  }).join("");
 }
+function cockpitNextHours(f,states){
+ const areas=f.areas||{};
+ return ["Formigal","Panticosa"].map(area=>{
+  const bundle=areas[area]||{},state=states[area]||"UNKNOWN";
+  if(state!=="LIVE")return "<article class='timeline-card'><h3>"+esc(area)+"</h3><p class='missing'>Evolución suprimida: previsión "+esc(state.toLowerCase())+".</p></article>";
+  const now=Date.now(),rows=(bundle.rows||[]).filter(row=>Number.isFinite(Date.parse(row.valid_at))&&Date.parse(row.valid_at)>=now).slice(0,8);
+  if(!rows.length)return "<article class='timeline-card'><h3>"+esc(area)+"</h3><p class='missing'>No hay intervalos futuros publicados.</p></article>";
+  const localTime=stamp=>{try{return new Intl.DateTimeFormat("es-ES",{timeZone:"Europe/Madrid",hour:"2-digit",minute:"2-digit",day:"2-digit",month:"2-digit"}).format(new Date(stamp))}catch(_){return stamp}};
+  const data=rows.map(row=>[
+   localTime(row.valid_at),
+   row.temperature_c==null?"sin dato":fmt(row.temperature_c,1)+" °C",
+   row.precipitation_mm==null?"sin dato":fmt(row.precipitation_mm,1)+" mm / "+(row.precipitation_period_hours==null?"?":fmt(row.precipitation_period_hours,0)+" h"),
+   row.wind_speed_kmh==null?"sin dato":fmt(row.wind_speed_kmh,1)+" km/h",
+   row.wind_gust_kmh==null?"sin dato":fmt(row.wind_gust_kmh,1)+" km/h",
+   row.wet_bulb_c==null?"sin dato":fmt(row.wet_bulb_c,1)+" °C"
+  ]);
+  return "<article class='timeline-card'><h3>"+esc(area)+"</h3>"+table(["Hora","Temp.","Precipitación","Viento","Racha","Bulbo húmedo"],data)+"<p class='source-detail'>Modelo actualizado UTC: "+esc(bundle.model_updated_at||"sin dato")+" · Consultado UTC: "+esc(bundle.retrieved_at||"sin dato")+". Valores modelados; no observaciones.</p></article>";
+ }).join("");
+}
 function cockpitPriorityAlerts(items,a,states){
  const status=effectiveAlertEvaluationStatus(a,states);
  const notices=items.filter(x=>x.type==="PRECIPITATION");
@@ -334,6 +356,7 @@ function render(){
  const stateText=forecastStatus==="AVAILABLE"?"Previsión disponible":"Previsión "+forecastStatusLabel.toLowerCase();
  $("cockpit-status").textContent=stateText+" · MET Norway · modelo, no observación · datos publicados: "+show(c.generated_at)+" UTC";
  $("cockpit-resorts").innerHTML=cockpitAreaCards(f,visibleAlerts,states);
+ $("cockpit-timeline").innerHTML=cockpitNextHours(f,states);
  $("cockpit-priority-alerts").innerHTML=cockpitPriorityAlerts(visibleAlerts,a,states);
  meta("meta-cockpit",c);
  $("actual-data").innerHTML=areaCards(c.areas||{});meta("meta-actual",c);
